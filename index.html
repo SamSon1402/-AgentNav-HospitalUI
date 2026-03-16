@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AgentNav-HospitalUI — Autonomous EHR Navigation | Parallel</title>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --agent: #a78bfa;
+            --agent-glow: rgba(167, 139, 250, 0.35);
+            --action: #34d399;
+            --click: #fb923c;
+            --type: #60a5fa;
+            --navigate: #f472b6;
+            --success: #22c55e;
+            --warning: #fbbf24;
+            --danger: #f87171;
+            --bg-dark: #09090b;
+            --bg-card: #111114;
+            --bg-elevated: #1a1a1f;
+            --bg-ehr: #f0f2f5;
+            --text-primary: #fafafa;
+            --text-secondary: #a1a1aa;
+            --text-muted: #71717a;
+            --border: #27272a;
+            --gradient: linear-gradient(135deg, #a78bfa 0%, #34d399 50%, #60a5fa 100%);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'DM Sans', sans-serif;
+            background: var(--bg-dark);
+            color: var(--text-primary);
+            min-height: 100vh;
+            background-image:
+                radial-gradient(ellipse at 10% 90%, rgba(167, 139, 250, 0.08) 0%, transparent 45%),
+                radial-gradient(ellipse at 90% 10%, rgba(52, 211, 153, 0.06) 0%, transparent 45%);
+        }
+
+        .header {
+            background: rgba(17, 17, 20, 0.9);
+            border-bottom: 1px solid var(--border);
+            padding: 0.6rem 1.75rem;
+            position: sticky; top: 0; z-index: 100;
+            backdrop-filter: blur(20px);
+        }
+
+        .header-inner { max-width: 1750px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; }
+
+        .logo { display: flex; align-items: center; gap: 0.7rem; }
+        .logo-icon {
+            width: 40px; height: 40px;
+            background: var(--gradient);
+            border-radius: 10px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 1.15rem;
+            position: relative;
+        }
+        .logo-icon::after { content: ''; position: absolute; inset: -3px; background: var(--gradient); border-radius: 13px; z-index: -1; opacity: 0.4; filter: blur(10px); }
+        .logo-text { font-size: 1.3rem; font-weight: 800; background: var(--gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .logo-sub { font-size: 0.52rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 2.5px; }
+
+        .badges { display: flex; gap: 0.3rem; flex-wrap: wrap; }
+        .badge { background: var(--bg-card); border: 1px solid var(--border); padding: 0.25rem 0.6rem; border-radius: 5px; font-size: 0.58rem; color: var(--text-secondary); font-family: 'IBM Plex Mono', monospace; }
+        .badge.live { background: rgba(167, 139, 250, 0.12); border-color: var(--agent); color: var(--agent); }
+        .badge.live::before { content: ''; display: inline-block; width: 5px; height: 5px; background: var(--agent); border-radius: 50%; margin-right: 4px; animation: pulse 1.5s infinite; }
+        @keyframes pulse { 0%,100%{opacity:1}50%{opacity:0.3} }
+
+        .main { max-width: 1750px; margin: 0 auto; padding: 1.15rem 1.75rem; }
+        .hero { text-align: center; margin-bottom: 1.15rem; }
+        .hero h1 { font-size: 1.85rem; font-weight: 800; background: var(--gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 0.25rem; }
+        .hero p { color: var(--text-secondary); font-size: 0.88rem; }
+
+        .workspace { display: grid; grid-template-columns: 1fr 380px; gap: 1.15rem; }
+        @media (max-width: 1250px) { .workspace { grid-template-columns: 1fr; } }
+
+        .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+        .card-header { padding: 0.8rem 1.1rem; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; background: linear-gradient(180deg, rgba(26,26,31,0.5) 0%, transparent 100%); }
+        .card-title { font-size: 0.82rem; font-weight: 700; display: flex; align-items: center; gap: 0.45rem; }
+        .card-body { padding: 1.1rem; }
+
+        /* EHR Screen */
+        .ehr-viewport {
+            position: relative;
+            background: var(--bg-ehr);
+            border-radius: 10px;
+            overflow: hidden;
+            min-height: 520px;
+            border: 2px solid var(--border);
+        }
+
+        .ehr-titlebar {
+            background: #dee2e8;
+            padding: 0.4rem 0.75rem;
+            display: flex; align-items: center; justify-content: space-between;
+            border-bottom: 1px solid #c5cad3;
+        }
+
+        .ehr-titlebar-dots { display: flex; gap: 5px; }
+        .ehr-dot { width: 10px; height: 10px; border-radius: 50%; }
+        .ehr-dot.r { background: #ff5f57; }
+        .ehr-dot.y { background: #febc2e; }
+        .ehr-dot.g { background: #28c840; }
+        .ehr-title { font-size: 0.7rem; color: #555; font-family: 'IBM Plex Mono', monospace; }
+
+        .ehr-content { display: flex; min-height: 480px; }
+
+        .ehr-sidebar {
+            width: 180px;
+            background: #2d3748;
+            padding: 0.75rem 0;
+            flex-shrink: 0;
+        }
+
+        .ehr-nav-item {
+            padding: 0.55rem 0.9rem;
+            font-size: 0.72rem;
+            color: #a0aec0;
+            cursor: default;
+            display: flex; align-items: center; gap: 0.5rem;
+            transition: all 0.2s;
+            position: relative;
+        }
+
+        .ehr-nav-item.active { background: rgba(99, 102, 241, 0.2); color: white; border-right: 3px solid #818cf8; }
+        .ehr-nav-item.highlight { background: rgba(167, 139, 250, 0.3); color: white; }
+
+        .ehr-main-panel { flex: 1; padding: 1rem; overflow: hidden; position: relative; }
+
+        .ehr-form-title { font-size: 0.95rem; font-weight: 700; color: #1a202c; margin-bottom: 0.75rem; display: flex; align-items: center; gap: 0.4rem; }
+
+        .ehr-form-group { margin-bottom: 0.65rem; }
+        .ehr-label { font-size: 0.68rem; color: #4a5568; font-weight: 600; margin-bottom: 0.2rem; display: block; }
+
+        .ehr-input {
+            width: 100%;
+            padding: 0.5rem;
+            border: 1px solid #cbd5e0;
+            border-radius: 6px;
+            font-size: 0.72rem;
+            font-family: 'IBM Plex Mono', monospace;
+            color: #2d3748;
+            background: white;
+            transition: all 0.3s;
+        }
+
+        .ehr-input.agent-typing {
+            border-color: var(--agent);
+            box-shadow: 0 0 0 3px rgba(167, 139, 250, 0.2);
+        }
+
+        .ehr-input.agent-done {
+            border-color: var(--success);
+            background: rgba(34, 197, 94, 0.05);
+        }
+
+        .ehr-select {
+            width: 100%;
+            padding: 0.5rem;
+            border: 1px solid #cbd5e0;
+            border-radius: 6px;
+            font-size: 0.72rem;
+            color: #2d3748;
+            background: white;
+        }
+
+        .ehr-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+
+        .ehr-btn {
+            padding: 0.5rem 1rem;
+            border-radius: 6px;
+            border: 1px solid #cbd5e0;
+            font-size: 0.72rem;
+            font-weight: 600;
+            cursor: default;
+            margin-right: 0.4rem;
+            margin-top: 0.5rem;
+        }
+
+        .ehr-btn.primary { background: #4f46e5; color: white; border: none; }
+        .ehr-btn.agent-click { box-shadow: 0 0 0 3px rgba(167, 139, 250, 0.4); transform: scale(0.97); }
+
+        /* Agent Cursor */
+        .agent-cursor {
+            position: absolute;
+            width: 22px; height: 22px;
+            z-index: 50;
+            pointer-events: none;
+            transition: all 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+            filter: drop-shadow(0 2px 8px rgba(167, 139, 250, 0.6));
+        }
+
+        .cursor-ring {
+            position: absolute;
+            width: 34px; height: 34px;
+            border: 2px solid var(--agent);
+            border-radius: 50%;
+            top: -6px; left: -6px;
+            animation: cursorPulse 1.5s ease infinite;
+            opacity: 0.6;
+        }
+
+        @keyframes cursorPulse {
+            0%,100% { transform: scale(1); opacity: 0.6; }
+            50% { transform: scale(1.3); opacity: 0.2; }
+        }
+
+        .click-ripple {
+            position: absolute;
+            width: 0; height: 0;
+            border-radius: 50%;
+            background: rgba(167, 139, 250, 0.4);
+            transform: translate(-50%, -50%);
+            animation: ripple 0.5s ease-out;
+            pointer-events: none;
+        }
+
+        @keyframes ripple {
+            to { width: 40px; height: 40px; opacity: 0; }
+        }
+
+        /* Controls */
+        .agent-controls { display: flex; gap: 0.4rem; margin-bottom: 0.85rem; }
+
+        .ctrl-btn {
+            flex: 1;
+            padding: 0.7rem;
+            background: var(--bg-elevated);
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            color: var(--text-primary);
+            font-family: 'DM Sans', sans-serif;
+            font-size: 0.75rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.25s;
+            display: flex; align-items: center; justify-content: center; gap: 0.4rem;
+        }
+        .ctrl-btn:hover { border-color: var(--agent); background: rgba(167, 139, 250, 0.08); }
+        .ctrl-btn.active { border-color: var(--agent); background: rgba(167, 139, 250, 0.15); color: var(--agent); }
+
+        .ctrl-btn.go {
+            background: var(--gradient);
+            border: none;
+            color: white;
+        }
+        .ctrl-btn.go:hover { opacity: 0.9; }
+
+        /* Sidebar panels */
+        .sidebar { display: flex; flex-direction: column; gap: 0.85rem; }
+
+        /* Action Log */
+        .action-log { max-height: 340px; overflow-y: auto; }
+
+        .log-entry {
+            display: flex; gap: 0.6rem;
+            padding: 0.6rem;
+            background: var(--bg-elevated);
+            border-radius: 8px;
+            margin-bottom: 0.4rem;
+            border-left: 3px solid var(--border);
+            animation: logSlide 0.3s ease;
+        }
+
+        @keyframes logSlide {
+            from { opacity: 0; transform: translateX(-8px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+
+        .log-entry.click { border-left-color: var(--click); }
+        .log-entry.type { border-left-color: var(--type); }
+        .log-entry.navigate { border-left-color: var(--navigate); }
+        .log-entry.think { border-left-color: var(--agent); }
+        .log-entry.success { border-left-color: var(--success); }
+
+        .log-action-icon {
+            width: 28px; height: 28px;
+            border-radius: 6px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 0.85rem;
+            flex-shrink: 0;
+        }
+
+        .log-entry.click .log-action-icon { background: rgba(251, 146, 60, 0.2); }
+        .log-entry.type .log-action-icon { background: rgba(96, 165, 250, 0.2); }
+        .log-entry.navigate .log-action-icon { background: rgba(244, 114, 182, 0.2); }
+        .log-entry.think .log-action-icon { background: rgba(167, 139, 250, 0.2); }
+        .log-entry.success .log-action-icon { background: rgba(34, 197, 94, 0.2); }
+
+        .log-text { flex: 1; }
+        .log-action-name { font-size: 0.72rem; font-weight: 600; margin-bottom: 0.1rem; }
+        .log-action-detail { font-size: 0.62rem; color: var(--text-muted); font-family: 'IBM Plex Mono', monospace; }
+        .log-time { font-size: 0.58rem; color: var(--text-muted); font-family: 'IBM Plex Mono', monospace; white-space: nowrap; }
+
+        /* Stats */
+        .agent-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.4rem; margin-bottom: 0.75rem; }
+        .agent-stat { background: var(--bg-elevated); border-radius: 8px; padding: 0.6rem; text-align: center; }
+        .agent-stat-val { font-size: 1.1rem; font-weight: 700; font-family: 'IBM Plex Mono', monospace; color: var(--agent); }
+        .agent-stat-lbl { font-size: 0.55rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+
+        /* Screen selector */
+        .screen-tabs { display: flex; gap: 0.3rem; margin-bottom: 0.75rem; }
+        .screen-tab {
+            padding: 0.4rem 0.7rem;
+            background: var(--bg-elevated);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 0.65rem;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .screen-tab.active { border-color: var(--agent); color: var(--agent); background: rgba(167, 139, 250, 0.1); }
+        .screen-tab:hover { border-color: var(--agent); }
+
+        .toast {
+            position: fixed; bottom: 1.25rem; right: 1.25rem;
+            background: var(--bg-card); border: 1px solid var(--border);
+            border-radius: 10px; padding: 0.7rem 1rem;
+            display: flex; align-items: center; gap: 0.5rem;
+            box-shadow: 0 12px 40px rgba(0,0,0,0.5);
+            transform: translateY(80px); opacity: 0;
+            transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+            z-index: 1000;
+        }
+        .toast.show { transform: translateY(0); opacity: 1; }
+        .toast-title { font-size: 0.78rem; font-weight: 600; }
+        .toast-msg { font-size: 0.62rem; color: var(--text-muted); }
+
+        ::-webkit-scrollbar { width: 5px; }
+        ::-webkit-scrollbar-track { background: var(--bg-dark); }
+        ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <div class="header-inner">
+            <div class="logo">
+                <div class="logo-icon">🤖</div>
+                <div>
+                    <div class="logo-text">AgentNav-HospitalUI</div>
+                    <div class="logo-sub">Parallel — Autonomous EHR Agent</div>
+                </div>
+            </div>
+            <div class="badges">
+                <span class="badge live">Agent Active</span>
+                <span class="badge">Computer Use</span>
+                <span class="badge">Screen Navigation</span>
+                <span class="badge">Zero Integration</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="main">
+        <div class="hero">
+            <h1>🖥️ Autonomous Hospital Software Navigation</h1>
+            <p>AI agent that navigates legacy EHR systems like a human — clicking, typing, reading screens — no API integrations needed</p>
+        </div>
+
+        <div class="workspace">
+            <div>
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">🏥 Simulated Hospital EHR</h3>
+                        <span style="font-size:0.62rem;color:var(--text-muted);font-family:'IBM Plex Mono'">MediSoft Pro v8.4 — Legacy System</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="screen-tabs">
+                            <div class="screen-tab active" id="tabCoding">📋 Medical Coding</div>
+                            <div class="screen-tab" id="tabPatient">👤 Patient File</div>
+                            <div class="screen-tab" id="tabBilling">💰 Billing</div>
+                        </div>
+
+                        <div class="ehr-viewport" id="ehrViewport">
+                            <div class="ehr-titlebar">
+                                <div class="ehr-titlebar-dots">
+                                    <div class="ehr-dot r"></div>
+                                    <div class="ehr-dot y"></div>
+                                    <div class="ehr-dot g"></div>
+                                </div>
+                                <div class="ehr-title" id="ehrWindowTitle">MediSoft Pro — Codage PMSI</div>
+                            </div>
+
+                            <div class="ehr-content">
+                                <div class="ehr-sidebar">
+                                    <div class="ehr-nav-item active" id="navCodage">📋 Codage PMSI</div>
+                                    <div class="ehr-nav-item" id="navDossier">📁 Dossier Patient</div>
+                                    <div class="ehr-nav-item" id="navBio">🧪 Résultats Bio</div>
+                                    <div class="ehr-nav-item" id="navRadio">📷 Imagerie</div>
+                                    <div class="ehr-nav-item" id="navOrdonnance">💊 Ordonnances</div>
+                                    <div class="ehr-nav-item" id="navFacturation">💰 Facturation</div>
+                                    <div class="ehr-nav-item" id="navSortie">🚪 Sortie</div>
+                                </div>
+
+                                <div class="ehr-main-panel" id="ehrMainPanel">
+                                    <div class="ehr-form-title">📋 Saisie des Codes PMSI</div>
+
+                                    <div class="ehr-row">
+                                        <div class="ehr-form-group">
+                                            <label class="ehr-label">N° Séjour</label>
+                                            <input class="ehr-input" id="fieldSejour" value="SEJ-2026-04281" readonly>
+                                        </div>
+                                        <div class="ehr-form-group">
+                                            <label class="ehr-label">Patient</label>
+                                            <input class="ehr-input" id="fieldPatient" value="DUPONT Jean-Pierre, 68 ans" readonly>
+                                        </div>
+                                    </div>
+
+                                    <div class="ehr-form-group">
+                                        <label class="ehr-label">Diagnostic Principal (DP)</label>
+                                        <input class="ehr-input" id="fieldDP" placeholder="Code CIM-10...">
+                                    </div>
+
+                                    <div class="ehr-form-group">
+                                        <label class="ehr-label">Diagnostic Relié (DR)</label>
+                                        <input class="ehr-input" id="fieldDR" placeholder="Code CIM-10...">
+                                    </div>
+
+                                    <div class="ehr-row">
+                                        <div class="ehr-form-group">
+                                            <label class="ehr-label">DAS 1</label>
+                                            <input class="ehr-input" id="fieldDAS1" placeholder="Diagnostic associé...">
+                                        </div>
+                                        <div class="ehr-form-group">
+                                            <label class="ehr-label">DAS 2</label>
+                                            <input class="ehr-input" id="fieldDAS2" placeholder="Diagnostic associé...">
+                                        </div>
+                                    </div>
+
+                                    <div class="ehr-row">
+                                        <div class="ehr-form-group">
+                                            <label class="ehr-label">DAS 3</label>
+                                            <input class="ehr-input" id="fieldDAS3" placeholder="Diagnostic associé...">
+                                        </div>
+                                        <div class="ehr-form-group">
+                                            <label class="ehr-label">Acte CCAM</label>
+                                            <input class="ehr-input" id="fieldCCAM" placeholder="Code acte...">
+                                        </div>
+                                    </div>
+
+                                    <div class="ehr-form-group">
+                                        <label class="ehr-label">GHM Calculé</label>
+                                        <input class="ehr-input" id="fieldGHM" placeholder="Groupage automatique..." readonly style="background:#f7fafc;">
+                                    </div>
+
+                                    <button class="ehr-btn primary" id="btnValidate">✓ Valider le codage</button>
+                                    <button class="ehr-btn" id="btnCancel">Annuler</button>
+                                </div>
+                            </div>
+
+                            <!-- Agent Cursor -->
+                            <div class="agent-cursor" id="agentCursor" style="display:none; top: 200px; left: 300px;">
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+                                    <path d="M5 3L19 12L12 13L9 20L5 3Z" fill="#a78bfa" stroke="#7c3aed" stroke-width="1.5"/>
+                                </svg>
+                                <div class="cursor-ring"></div>
+                            </div>
+                        </div>
+
+                        <div class="agent-controls">
+                            <button class="ctrl-btn go" onclick="runAgent()">
+                                🤖 Run Agent
+                            </button>
+                            <button class="ctrl-btn" onclick="resetAgent()">
+                                🔄 Reset
+                            </button>
+                            <button class="ctrl-btn" onclick="toggleSpeed()">
+                                ⚡ <span id="speedLabel">1× Speed</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="sidebar">
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">📈 Agent Metrics</h3>
+                    </div>
+                    <div class="card-body">
+                        <div class="agent-stats">
+                            <div class="agent-stat">
+                                <div class="agent-stat-val" id="actionsCount">0</div>
+                                <div class="agent-stat-lbl">Actions</div>
+                            </div>
+                            <div class="agent-stat">
+                                <div class="agent-stat-val" id="fieldsCount">0</div>
+                                <div class="agent-stat-lbl">Fields Filled</div>
+                            </div>
+                            <div class="agent-stat">
+                                <div class="agent-stat-val" id="navCount">0</div>
+                                <div class="agent-stat-lbl">Navigations</div>
+                            </div>
+                            <div class="agent-stat">
+                                <div class="agent-stat-val" id="elapsedTime">0.0s</div>
+                                <div class="agent-stat-lbl">Elapsed</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">🧠 Agent Reasoning</h3>
+                        <span style="font-size:0.6rem;color:var(--text-muted);font-family:'IBM Plex Mono'" id="agentState">Idle</span>
+                    </div>
+                    <div class="card-body">
+                        <div style="background:var(--bg-elevated);border-radius:8px;padding:0.75rem;font-family:'IBM Plex Mono',monospace;font-size:0.68rem;color:var(--text-secondary);min-height:80px;line-height:1.7;" id="agentThinking">
+                            Agent reasoning will appear here during execution...
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">📜 Action Log</h3>
+                        <span style="font-size:0.6rem;color:var(--text-muted)" id="logCount">0 actions</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="action-log" id="actionLog">
+                            <div style="color:var(--text-muted);font-size:0.75rem;text-align:center;padding:1.5rem;">
+                                Click <strong>Run Agent</strong> to start
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <div class="toast" id="toast">
+        <span style="font-size:1.1rem" id="toastIcon">✅</span>
+        <div>
+            <div class="toast-title" id="toastTitle">Success</div>
+            <div class="toast-msg" id="toastMsg">Done</div>
+        </div>
+    </div>
+
+    <script>
+        let speed = 1;
+        let running = false;
+        let actions = 0;
+        let fields = 0;
+        let navs = 0;
+
+        const agentScript = [
+            { type: 'think', text: 'Analyzing patient dossier SEJ-2026-04281... Reading discharge summary for DUPONT Jean-Pierre, 68y.', delay: 800 },
+            { type: 'think', text: 'Identified principal diagnosis: Insuffisance cardiaque congestive. Extracting ICD codes...', delay: 700 },
+            { type: 'navigate', target: 'navDossier', text: 'Navigate → Dossier Patient', detail: 'Reading clinical notes', delay: 600 },
+            { type: 'think', text: 'Extracted: DP=I50.0 (Heart failure), DR=I42.0 (Cardiomyopathy), DAS: E11.65, N18.3b, I10', delay: 900 },
+            { type: 'navigate', target: 'navCodage', text: 'Navigate → Codage PMSI', detail: 'Returning to coding form', delay: 500 },
+            { type: 'click', target: 'fieldDP', text: 'Click → DP field', detail: 'Diagnostic Principal input', delay: 400 },
+            { type: 'type', target: 'fieldDP', value: 'I50.0 — Insuff. cardiaque congestive', text: 'Type → I50.0', detail: 'Insuffisance cardiaque congestive', delay: 600 },
+            { type: 'click', target: 'fieldDR', text: 'Click → DR field', detail: 'Diagnostic Relié input', delay: 350 },
+            { type: 'type', target: 'fieldDR', value: 'I42.0 — Cardiomyopathie dilatée', text: 'Type → I42.0', detail: 'Cardiomyopathie dilatée', delay: 550 },
+            { type: 'click', target: 'fieldDAS1', text: 'Click → DAS 1', detail: 'First associated diagnosis', delay: 300 },
+            { type: 'type', target: 'fieldDAS1', value: 'E11.65 — Diabète type 2', text: 'Type → E11.65', detail: 'Diabète type 2 déséquilibré', delay: 500 },
+            { type: 'click', target: 'fieldDAS2', text: 'Click → DAS 2', detail: 'Second associated diagnosis', delay: 300 },
+            { type: 'type', target: 'fieldDAS2', value: 'N18.3b — IRC stade 3b', text: 'Type → N18.3b', detail: 'Insuffisance rénale chronique', delay: 500 },
+            { type: 'click', target: 'fieldDAS3', text: 'Click → DAS 3', detail: 'Third associated diagnosis', delay: 300 },
+            { type: 'type', target: 'fieldDAS3', value: 'I10 — HTA', text: 'Type → I10', detail: 'Hypertension artérielle', delay: 400 },
+            { type: 'think', text: 'All codes entered. Verifying groupage GHM... Expecting 05M092 (IC avec CMA).', delay: 700 },
+            { type: 'click', target: 'fieldGHM', text: 'Verify → GHM', detail: 'Checking groupage result', delay: 400 },
+            { type: 'type', target: 'fieldGHM', value: '05M092 — IC, âge>69, CMA niv.2', text: 'GHM → 05M092', detail: 'Groupage validated', delay: 500 },
+            { type: 'think', text: 'GHM 05M092 confirmed. Proceeding to validate coding in hospital system.', delay: 600 },
+            { type: 'click', target: 'btnValidate', text: 'Click → Valider le codage', detail: 'Submitting to PMSI', delay: 500 },
+            { type: 'success', text: '✅ Coding validated', detail: 'SEJ-2026-04281 complete — GHM 05M092', delay: 400 },
+        ];
+
+        function toggleSpeed() {
+            speed = speed === 1 ? 2 : speed === 2 ? 4 : 1;
+            document.getElementById('speedLabel').textContent = `${speed}× Speed`;
+        }
+
+        async function runAgent() {
+            if (running) return;
+            running = true;
+            actions = 0; fields = 0; navs = 0;
+
+            const cursor = document.getElementById('agentCursor');
+            cursor.style.display = 'block';
+            const log = document.getElementById('actionLog');
+            log.innerHTML = '';
+
+            document.getElementById('agentState').textContent = 'Running';
+
+            const start = Date.now();
+            const updateTimer = setInterval(() => {
+                document.getElementById('elapsedTime').textContent = ((Date.now() - start) / 1000).toFixed(1) + 's';
+            }, 100);
+
+            for (const step of agentScript) {
+                await sleep(step.delay / speed);
+                actions++;
+                document.getElementById('actionsCount').textContent = actions;
+
+                // Move cursor
+                if (step.target) {
+                    const el = document.getElementById(step.target);
+                    if (el) {
+                        const rect = el.getBoundingClientRect();
+                        const vp = document.getElementById('ehrViewport').getBoundingClientRect();
+                        cursor.style.top = (rect.top - vp.top + rect.height / 2) + 'px';
+                        cursor.style.left = (rect.left - vp.left + rect.width / 2) + 'px';
+                    }
+                }
+
+                // Update thinking
+                if (step.type === 'think') {
+                    document.getElementById('agentThinking').textContent = step.text;
+                }
+
+                // Execute action
+                if (step.type === 'navigate') {
+                    navs++;
+                    document.getElementById('navCount').textContent = navs;
+                    document.querySelectorAll('.ehr-nav-item').forEach(n => n.classList.remove('active', 'highlight'));
+                    const nav = document.getElementById(step.target);
+                    if (nav) { nav.classList.add('active', 'highlight'); }
+                    await sleep(200 / speed);
+                    if (nav) nav.classList.remove('highlight');
+                }
+
+                if (step.type === 'click') {
+                    const el = document.getElementById(step.target);
+                    if (el) {
+                        el.classList.add('agent-typing');
+                        // ripple
+                        const ripple = document.createElement('div');
+                        ripple.className = 'click-ripple';
+                        const rect = el.getBoundingClientRect();
+                        const vp = document.getElementById('ehrViewport').getBoundingClientRect();
+                        ripple.style.top = (rect.top - vp.top + rect.height / 2) + 'px';
+                        ripple.style.left = (rect.left - vp.left + rect.width / 2) + 'px';
+                        document.getElementById('ehrViewport').appendChild(ripple);
+                        setTimeout(() => ripple.remove(), 500);
+
+                        if (step.target === 'btnValidate') {
+                            el.classList.add('agent-click');
+                            await sleep(300 / speed);
+                            el.classList.remove('agent-click');
+                        }
+                    }
+                }
+
+                if (step.type === 'type') {
+                    fields++;
+                    document.getElementById('fieldsCount').textContent = fields;
+                    const el = document.getElementById(step.target);
+                    if (el) {
+                        el.value = '';
+                        el.classList.add('agent-typing');
+                        for (let i = 0; i < step.value.length; i++) {
+                            el.value += step.value[i];
+                            await sleep(25 / speed);
+                        }
+                        await sleep(150 / speed);
+                        el.classList.remove('agent-typing');
+                        el.classList.add('agent-done');
+                    }
+                }
+
+                // Add log entry
+                addLogEntry(step);
+            }
+
+            clearInterval(updateTimer);
+            document.getElementById('elapsedTime').textContent = ((Date.now() - start) / 1000).toFixed(1) + 's';
+            document.getElementById('agentState').textContent = 'Complete ✓';
+            cursor.style.display = 'none';
+            running = false;
+            showToast('✅ Agent Complete', 'All PMSI codes entered and validated');
+        }
+
+        function addLogEntry(step) {
+            const log = document.getElementById('actionLog');
+            const icons = { click: '👆', type: '⌨️', navigate: '🧭', think: '🧠', success: '✅' };
+            const entry = document.createElement('div');
+            entry.className = `log-entry ${step.type}`;
+            entry.innerHTML = `
+                <div class="log-action-icon">${icons[step.type] || '•'}</div>
+                <div class="log-text">
+                    <div class="log-action-name">${step.text}</div>
+                    <div class="log-action-detail">${step.detail || ''}</div>
+                </div>
+                <div class="log-time">${new Date().toLocaleTimeString('fr-FR', {hour:'2-digit',minute:'2-digit',second:'2-digit'})}</div>
+            `;
+            log.insertBefore(entry, log.firstChild);
+            document.getElementById('logCount').textContent = `${log.children.length} actions`;
+        }
+
+        function resetAgent() {
+            running = false;
+            document.getElementById('agentCursor').style.display = 'none';
+            ['fieldDP','fieldDR','fieldDAS1','fieldDAS2','fieldDAS3','fieldCCAM','fieldGHM'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el && id !== 'fieldSejour' && id !== 'fieldPatient') {
+                    el.value = '';
+                    el.className = 'ehr-input';
+                }
+            });
+            document.getElementById('actionLog').innerHTML = '<div style="color:var(--text-muted);font-size:0.75rem;text-align:center;padding:1.5rem;">Click <strong>Run Agent</strong> to start</div>';
+            document.getElementById('agentThinking').textContent = 'Agent reasoning will appear here during execution...';
+            document.getElementById('agentState').textContent = 'Idle';
+            document.getElementById('actionsCount').textContent = '0';
+            document.getElementById('fieldsCount').textContent = '0';
+            document.getElementById('navCount').textContent = '0';
+            document.getElementById('elapsedTime').textContent = '0.0s';
+            document.getElementById('logCount').textContent = '0 actions';
+            actions = 0; fields = 0; navs = 0;
+            showToast('🔄 Reset', 'Agent state cleared');
+        }
+
+        function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+        function showToast(title, msg) {
+            const t = document.getElementById('toast');
+            document.getElementById('toastTitle').textContent = title;
+            document.getElementById('toastMsg').textContent = msg;
+            t.classList.add('show');
+            setTimeout(() => t.classList.remove('show'), 2800);
+        }
+    </script>
+</body>
+</html>
